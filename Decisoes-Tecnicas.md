@@ -19,6 +19,7 @@ As decisões com impacto em comportamento, schema ou arquitetura são registrada
 | [0011](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0011-hospedagem-e-deploy.md) | Hospedagem em produção e deploy contínuo | Aceito | VM ARM na Azure com Docker Compose e Caddy; imagens no GHCR; deploy pelo GitHub Actions com OIDC e `run-command`, sem SSH |
 | [0012](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0012-recuperacao-de-senha-por-redefinicao-administrativa.md) | Recuperação de senha por redefinição administrativa | Aceito | Fluxo por e-mail removido; administrador gera senha temporária de 24 h; troca obrigatória bloqueada no backend pela claim do token; edição de usuário não muda senha |
 | [0013](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0013-perfil-colaborador-e-pagina-inicial-por-permissao.md) | Perfil colaborador e página inicial por permissão | Aceito | Colaborador consulta eventos e tarefas e só muda status; seed como fonte da verdade das permissões; usuário abre na primeira tela permitida |
+| [0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md) | Refresh token em cookie httpOnly e sessão mantida ao recarregar | Aceito | Refresh token sai do corpo e vai em cookie `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`; access token segue em memória; o frontend restaura a sessão no carregamento com um único refresh em andamento |
 
 ## Decisões estruturais
 
@@ -52,9 +53,9 @@ Decisões tomadas na concepção do projeto e aplicadas em todos os módulos.
 
 ### Autenticação com JWT e refresh token opaco
 
-**Decisão:** access token JWT de curta duração e refresh token aleatório guardado como hash e rotacionado a cada uso.
+**Decisão:** access token JWT de curta duração e refresh token aleatório guardado como hash e rotacionado a cada uso, entregue ao navegador em cookie httpOnly.
 
-**Por quê:** o JWT evita consulta ao banco para validar a identidade a cada requisição; o refresh token opaco pode ser revogado (logout, rotação) e, por ser guardado como hash, não serve para nada se o banco vazar. A recuperação de senha é feita pelo administrador, com senha temporária e troca obrigatória, sem depender de envio de e-mail.
+**Por quê:** o JWT evita consulta ao banco para validar a identidade a cada requisição; o refresh token opaco pode ser revogado (logout, rotação) e, por ser guardado como hash, não serve para nada se o banco vazar. Em cookie httpOnly com `SameSite=Strict`, ele mantém a sessão ao recarregar a página sem ficar acessível a um XSS ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)). A recuperação de senha é feita pelo administrador, com senha temporária e troca obrigatória, sem depender de envio de e-mail.
 
 ### RBAC por permissão, nunca por nome de papel
 

@@ -118,7 +118,7 @@ flowchart TB
 | `prometheus` | Coleta e armazenamento de métricas | 9090 |
 | `grafana` | Visualização das métricas | 3001 |
 
-Localmente o navegador chama a API diretamente pela URL definida em `VITE_API_URL` no build do frontend. Por isso o CORS do backend aceita apenas as origens listadas em `CORS_ORIGIN`.
+Localmente o navegador chama a API diretamente pela URL definida em `VITE_API_URL` no build do frontend. Por isso o CORS do backend aceita apenas as origens listadas em `CORS_ORIGIN`, com credenciais habilitadas para que o cookie do refresh token acompanhe as chamadas de autenticação ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)).
 
 ## Nível 3: Componentes da API
 
@@ -129,7 +129,7 @@ flowchart TB
     req["Requisição HTTP"]
 
     subgraph pipeline["Pipeline Express (app.ts)"]
-        mw["pino-http (x-request-id) → Helmet → CORS →<br/>métricas → rate limit → JSON parser"]
+        mw["pino-http (x-request-id) → Helmet → CORS →<br/>métricas → rate limit → JSON parser →<br/>cookie-parser"]
     end
 
     subgraph modulo["Módulo de negócio (ex.: events)"]
@@ -225,7 +225,7 @@ apps/frontend/src
 └── utils/        # formatação, rótulos, período de relatório, download
 ```
 
-- **Autenticação:** os tokens de acesso e de refresh ficam apenas em memória (`tokenStore`), sem `localStorage`, o que reduz a exposição a XSS; como consequência, recarregar a página encerra a sessão. O interceptor do Axios renova a sessão quando recebe 401 e repete a requisição original.
+- **Autenticação:** o access token fica apenas em memória (`tokenStore`), sem `localStorage`, e o refresh token em cookie httpOnly gravado pelo backend, fora do alcance do JavaScript ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)). Ao abrir ou recarregar a página, o `AuthProvider` renova a sessão pelo cookie e o `AppRoutes` mostra "Carregando sessão..." até a resposta. O interceptor do Axios renova a sessão quando recebe 401 e repete a requisição original; `refreshSession` garante um único refresh em andamento, porque o backend gira o token a cada renovação.
 - **Autorização na interface:** `ProtectedRoute` e `hasPermission` escondem menus, botões e rotas sem a permissão. Ao acessar uma rota não permitida, o usuário vai para a primeira tela do menu que o papel pode abrir (`getHomePath`); sem nenhuma, vê a página "Sem acesso". Com troca de senha pendente, toda rota leva a `/change-password`. A autorização real continua no backend.
 - **Erros de renderização:** `RouteErrorBoundary` contém falhas de uma página sem derrubar o layout e o menu.
 - **Atualização automática:** `usePolling` atualiza quadro de tarefas, dashboard e Central do evento a cada 30 s ([ADR 0004](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0004-polling-para-atualizacao-automatica.md)).

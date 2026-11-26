@@ -6,7 +6,7 @@ O desenvolvimento segue **TDD** (ciclo vermelho, verde, refatorar): para cada re
 
 ```mermaid
 flowchart TB
-    e2e["<b>E2E</b> · Playwright<br/>1 jornada com 22 passos"]
+    e2e["<b>E2E</b> · Playwright<br/>1 jornada com 23 passos"]
     int["<b>Integração HTTP</b> · Jest + Supertest<br/>rotas, middlewares, permissões e erros"]
     unit["<b>Unitários</b> · Jest (backend) e Vitest + Testing Library (frontend)<br/>serviços, regras de domínio, funções puras, componentes e páginas"]
     e2e --- int --- unit
@@ -33,7 +33,7 @@ Medição feita em 03/11/2026 sobre o commit `8a1286e` da `main`.
 |---|---|---|---|---|---|
 | Backend | 665 testes em 74 suítes | **98,51%** | 97,30% | 92,65% | 94,99% |
 | Frontend | 361 testes em 44 arquivos | **95,23%** | 89,14% | 84,41% | 86,69% |
-| E2E | 22 passos encadeados | não se aplica | | | |
+| E2E | 23 passos encadeados | não se aplica | | | |
 
 | Exigência | Mínimo do Portfólio | Threshold do CI | Situação |
 |---|---|---|---|
@@ -73,8 +73,9 @@ A suíte [`jornada-evento.spec.ts`](https://github.com/eduardaramalho/buffet-man
 18. Redefinição de senha: o administrador gera uma senha temporária
 19. Troca obrigatória: a gestora entra com a senha temporária e define uma nova
 20. Controle de acesso: o gestor vê apenas o que seu papel permite (inclui a recusa de troca de senha pela edição de usuário)
-21. Sessão: o botão Sair continua acessível em tela baixa e no celular
-22. Colaborador acompanha eventos e move o status das tarefas, sem editar nada
+21. Sessão: recarregar a página mantém o login na mesma tela, com o refresh token em cookie httpOnly (ADR 0020)
+22. Sessão: o botão Sair continua acessível em tela baixa e no celular, e o F5 depois de sair continua no login
+23. Colaborador acompanha eventos e move o status das tarefas, sem editar nada
 
 Qualquer erro de JavaScript não tratado na página faz o passo falhar, mesmo que a API tenha respondido corretamente. O relatório HTML com *trace* das falhas é publicado como artefato do CI.
 

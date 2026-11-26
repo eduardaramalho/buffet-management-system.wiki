@@ -104,6 +104,7 @@ O seed cria o usuário `admin@buffet.local` com a senha de `ADMIN_INITIAL_PASSWO
 | `JWT_ACCESS_TTL` | Validade do token de acesso | `15m` |
 | `JWT_REFRESH_TTL_MS` | Validade do refresh token, em ms | `604800000` (7 dias) |
 | `CORS_ORIGIN` | Origens permitidas, separadas por vírgula | `http://localhost:8080` |
+| `COOKIE_SECURE` | Atributo `Secure` do cookie do refresh token. `false` porque o Compose local serve HTTP | `false` |
 | `LOG_LEVEL` | Nível de log do Pino | `info` |
 | `NODE_ENV` | Ambiente | `production` |
 | `BACKEND_PORT`, `FRONTEND_PORT` | Portas publicadas no host | `3000`, `8080` |
@@ -123,6 +124,7 @@ O seed cria o usuário `admin@buffet.local` com a senha de `ADMIN_INITIAL_PASSWO
 | `TRUST_PROXY` | não | `0` |
 | `PORT` | não | `3000` |
 | `CORS_ORIGIN` | não | `http://localhost:5173` |
+| `COOKIE_SECURE` | não | `true` em `NODE_ENV=production`, `false` fora dele |
 | `LOG_LEVEL` | não | `info` |
 | `NODE_ENV` | não | `development` (ativa logs legíveis com `pino-pretty`) |
 
@@ -160,4 +162,4 @@ O banco `E2E_DATABASE_URL` é **apagado e recriado** a cada execução. Nunca ap
 | Requisições do navegador recebem 403 "Origin não permitida" | A origem do frontend não está em `CORS_ORIGIN` | Inclua a URL exata (protocolo e porta) |
 | Login retorna 429 | Limite de 5 tentativas em 15 minutos | Aguarde ou reinicie o backend em desenvolvimento |
 | Telas vazias para um usuário novo | O papel dele não tem as permissões necessárias | Ajuste em *Papéis e permissões* |
-| Sessão perdida ao recarregar a página | Tokens ficam só em memória, por segurança | Comportamento esperado; faça login novamente |
+| Sessão perdida ao recarregar a página | O navegador descartou o cookie `eventospro_rt`: `COOKIE_SECURE=true` em HTTP local, ou a origem do frontend fora de `CORS_ORIGIN` | Use `COOKIE_SECURE=false` em HTTP local e inclua a URL exata do frontend em `CORS_ORIGIN` |

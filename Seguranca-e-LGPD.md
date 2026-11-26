@@ -6,13 +6,14 @@
 |---|---|
 | Senhas | Hash **bcrypt** com custo 12. Mínimo de 8 caracteres. |
 | Token de acesso | **JWT** assinado com `JWT_ACCESS_SECRET`, validade padrão de 15 min (`JWT_ACCESS_TTL`). |
-| Refresh token | Valor opaco de 32 bytes aleatórios (`crypto.randomBytes`), guardado no banco apenas como hash **SHA-256**, validade padrão de 7 dias. **Rotacionado** a cada renovação e revogado no logout. Registra o IP de criação. |
+| Refresh token | Valor opaco de 32 bytes aleatórios (`crypto.randomBytes`), guardado no banco apenas como hash **SHA-256**, validade padrão de 7 dias. **Rotacionado** a cada renovação e revogado no logout. Registra o IP de criação. Trafega só em cookie ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)), nunca no corpo das respostas. |
 | Recuperação de senha | Feita pelo administrador ([ADR 0012](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0012-recuperacao-de-senha-por-redefinicao-administrativa.md)): o sistema gera uma senha temporária de 12 caracteres (`crypto.randomInt`, sem caracteres ambíguos), exibida uma única vez, gravada só como hash e válida por 24 horas. Não há envio de e-mail nem token em log. |
 | Troca obrigatória | O access token carrega a claim `mustChangePassword`; enquanto ela for verdadeira, o `authenticate` recusa qualquer rota (403 `PASSWORD_CHANGE_REQUIRED`), exceto `GET /auth/me` e `POST /auth/change-password`. Uma rota nova já nasce bloqueada. |
 | Revogação de sessões | Redefinir ou trocar a senha grava o hash e revoga todos os refresh tokens do usuário na mesma transação. |
 | Edição de usuário | Não altera a senha: o schema é estrito e só aceita `name` e `email` (422 para outros campos), impedindo que quem tem `users:update` assuma a conta de outra pessoa. |
 | Mensagens de erro | Login inválido retorna sempre "Credenciais inválidas", sem indicar se o e-mail existe ou se o usuário está inativo. |
-| Armazenamento no navegador | Tokens apenas em memória, nunca em `localStorage` ou cookies. |
+| Armazenamento no navegador | Access token apenas em memória, nunca em `localStorage`. Refresh token no cookie `eventospro_rt`, `HttpOnly` (o JavaScript não lê), `Secure` em produção (`COOKIE_SECURE`), `SameSite=Strict` e `Path=/api/v1/auth`. Ao recarregar a página, o frontend renova a sessão pelo cookie ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)). |
+| CSRF | O cookie é `SameSite=Strict` e só acompanha as rotas de autenticação; origens fora de `CORS_ORIGIN` recebem 403. As demais rotas usam o access token no cabeçalho `Authorization`, que o navegador não envia sozinho. |
 
 ## Autorização (RBAC)
 
@@ -55,7 +56,7 @@ O seed reaplica essa matriz a cada deploy e remove dos papéis as permissões qu
 | Controle | Configuração |
 |---|---|
 | Cabeçalhos HTTP | **Helmet** (CSP desativada por ser uma API que só responde JSON) |
-| CORS | Somente as origens listadas em `CORS_ORIGIN`; requisições de outras origens recebem 403. Métodos e cabeçalhos explicitamente permitidos. |
+| CORS | Somente as origens listadas em `CORS_ORIGIN`; requisições de outras origens recebem 403. Métodos e cabeçalhos explicitamente permitidos. Credenciais habilitadas (`credentials: true`) para o cookie do refresh token. |
 | Rate limiting | Global: 600 requisições / 15 min por IP. Login: 5 tentativas / 15 min. Troca de senha: 5 / hora (evita força bruta da senha atual com um token roubado). Atrás do Caddy, `TRUST_PROXY=1` faz o limite usar o IP real do cliente; o valor é um número de saltos, e não `true`, para que um `X-Forwarded-For` forjado não burle o limite. |
 | Validação de entrada | **Zod** em todos os controllers (tipos, tamanhos, enums, UUIDs, datas). Erros retornam 422. |
 | Sanitização | `trim` e normalização (e-mail em minúsculas, documento sem pontuação), limite de tamanho por campo |
@@ -79,7 +80,7 @@ O seed reaplica essa matriz a cada deploy e remove dos papéis as permissões qu
 | A03 Injeção | Prisma parametrizado, Zod, proteção contra CSV injection |
 | A04 Design inseguro | Regras de negócio no backend, transições de estado validadas no domínio, ADRs |
 | A05 Configuração incorreta | Helmet, CORS restrito, segredos por variável de ambiente, contêiner sem root, portas fechadas, métricas bloqueadas na borda |
-| A07 Falhas de identificação e autenticação | Rate limit de login e de troca de senha, rotação de refresh token, senha temporária com validade e troca obrigatória, revogação de sessões |
+| A07 Falhas de identificação e autenticação | Rate limit de login e de troca de senha, rotação de refresh token em cookie httpOnly, senha temporária com validade e troca obrigatória, revogação de sessões |
 | A09 Falhas de log e monitoramento | Logs estruturados, auditoria de negócio, métricas e dashboard |
 
 ## LGPD (Lei nº 13.709/2018)

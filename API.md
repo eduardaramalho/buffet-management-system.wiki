@@ -17,10 +17,12 @@ API REST em JSON, versionada pelo prefixo **`/api/v1`**. Esta página lista todo
 
 ## Autenticação
 
-1. `POST /api/v1/auth/login` com `{ "email", "password" }` retorna `accessToken` (JWT, 15 min) e `refreshToken` (opaco, 7 dias).
+1. `POST /api/v1/auth/login` com `{ "email", "password" }` retorna `{ accessToken, user }` (JWT, 15 min) e grava o refresh token (opaco, 7 dias) no cookie `eventospro_rt` (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, `Secure` em produção). O refresh token não aparece no corpo ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)).
 2. Envie `Authorization: Bearer <accessToken>` nas demais rotas.
-3. Quando o access token expirar (401), chame `POST /api/v1/auth/refresh-token` com `{ "refreshToken" }`. O refresh token usado é revogado e um novo par é emitido (rotação).
-4. `POST /api/v1/auth/logout` com `{ "refreshToken" }` revoga a sessão.
+3. Quando o access token expirar (401), ou ao recarregar a página, chame `POST /api/v1/auth/refresh-token` sem corpo: o navegador envia o cookie. O refresh token usado é revogado, um novo é gravado no cookie e a resposta traz o novo `accessToken` (rotação). Sem cookie válido, a resposta é 400 e o cookie é apagado.
+4. `POST /api/v1/auth/logout` sem corpo revoga o refresh token do cookie e apaga o cookie (204).
+
+Fora do navegador, guarde o cookie entre as chamadas (ex.: `curl -c cookies.txt` no login e `curl -b cookies.txt -c cookies.txt` no refresh). Em outra origem, o cliente precisa enviar credenciais (`withCredentials` no Axios) e estar em `CORS_ORIGIN`.
 
 A autorização é feita por **permissão** (`recurso:ação`). Cada rota declara a permissão exigida, verificada pelo middleware `authorize`.
 
@@ -53,9 +55,9 @@ Todas as respostas de erro têm o formato `{ "message": "..." }`. Erros de valid
 | Método | Rota | Permissão | Descrição |
 |---|---|---|---|
 | `POST` | `/auth/login` | pública (5 tentativas / 15 min) | Login |
-| `POST` | `/auth/refresh-token` | pública | Renova a sessão |
-| `POST` | `/auth/logout` | pública | Revoga o refresh token |
-| `POST` | `/auth/change-password` | autenticado, sem permissão específica (5 / hora) | Troca a própria senha (`currentPassword`, `newPassword`) e devolve um novo par de tokens |
+| `POST` | `/auth/refresh-token` | cookie do refresh token | Renova a sessão e gira o cookie |
+| `POST` | `/auth/logout` | cookie do refresh token | Revoga o refresh token e apaga o cookie |
+| `POST` | `/auth/change-password` | autenticado, sem permissão específica (5 / hora) | Troca a própria senha (`currentPassword`, `newPassword`) e devolve um novo access token, com o refresh token novo no cookie |
 | `GET` | `/auth/me` | `users:read` | Usuário logado, papéis, permissões e `mustChangePassword` |
 
 ### Usuários e papéis
