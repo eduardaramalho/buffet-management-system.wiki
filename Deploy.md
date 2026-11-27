@@ -13,6 +13,16 @@ O EventosPro está em produção em **https://eventospro.canadacentral.cloudapp.
 
 Configurações de cada ambiente vêm exclusivamente de variáveis de ambiente (ver [Como Rodar](Como-Rodar#variáveis-de-ambiente)). Nenhum segredo fica no repositório.
 
+### Por que não há staging
+
+O Playbook pede ambientes distintos de desenvolvimento e produção/staging. O projeto mantém dois ambientes publicados de fato, desenvolvimento e produção, isolados entre si (Compose, banco e segredos próprios). Não há staging porque a base de produção contém só dados de teste e a estabilidade da versão publicada é garantida pelo pipeline:
+
+- nenhuma versão chega à produção sem passar por `backend`, `frontend`, `e2e` e `sonar`. O E2E roda a jornada completa em navegador real contra backend e MySQL reais, que é o que um staging validaria;
+- a imagem publicada é a mesma que passou pelo CI, imutável no GHCR com a tag do SHA, o que permite rollback para qualquer commit anterior;
+- o banco tem backup diário e as migrations são aditivas.
+
+Um ambiente de staging (segunda VM com promoção para produção) passa a ser necessário se entrar um cliente real com dados reais, se mais de uma pessoa publicar versões ou se houver migrations destrutivas a ensaiar. Decisão, prós, contras e alternativas no [ADR 0021](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0021-ambientes-desenvolvimento-e-producao-sem-staging.md).
+
 ## Endereços de produção
 
 | Serviço | URL |
@@ -141,6 +151,7 @@ Comandos na VM são executados pelo portal da Azure (**VM → Run command → Ru
 
 - **Ponto único de falha:** uma VM só, sem alta disponibilidade, mitigado por reinício automático, health checks e backup diário.
 - **Banco em contêiner:** backup e restauração são responsabilidade do projeto. Azure Database for MySQL fica como evolução.
+- **Sem staging:** não há endereço público para testar uma versão antes da produção; a validação equivalente é feita pelo E2E do CI ([ADR 0021](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0021-ambientes-desenvolvimento-e-producao-sem-staging.md)).
 - **Endereço:** o rótulo DNS da Azure não é um domínio próprio; um domínio pode ser apontado depois sem mudar a arquitetura.
 - **Infraestrutura como código:** a infraestrutura é reproduzível pelo script `azure-provision.sh` (Azure CLI); Terraform fica como evolução.
 - **Proteção de branch:** enquanto o repositório for privado no plano gratuito, a `main` não tem ruleset; um check vermelho não bloqueia o merge, apenas o deploy ([ADR 0007](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0007-politica-de-qualidade-e-cobertura.md)).

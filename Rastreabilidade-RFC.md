@@ -71,7 +71,7 @@ A RFC propõe verificar a hipótese por indicadores. Todos os indicadores quanti
 | Ao menos três fluxos de negócio completos | ✅ | [Home](Home#fluxos-de-negócio) |
 | Documentação em Wiki junto ao repositório | ✅ | Esta Wiki |
 | Deploy via CI/CD | ✅ | Job `deploy` com OIDC e `run-command`, sem SSH |
-| Ambientes distintos de desenvolvimento e produção | ✅ | `docker-compose.yml` local e `deploy/docker-compose.prod.yml` na Azure |
+| Ambientes distintos de desenvolvimento e produção/staging | ✅ | `docker-compose.yml` local e `deploy/docker-compose.prod.yml` na Azure, com banco e segredos próprios; sem staging, porque a produção só tem dados de teste e todo deploy passa antes pelos checks e pelo E2E do CI ([ADR 0021](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0021-ambientes-desenvolvimento-e-producao-sem-staging.md), [Deploy](Deploy#por-que-não-há-staging)) |
 
 ### Desejável
 
