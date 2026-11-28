@@ -7,7 +7,7 @@ flowchart LR
     req["Requisição"] --> api["Backend"]
     api -- "log JSON com requestId" --> logs["stdout do contêiner<br/>(docker compose logs)"]
     api -- "/api/v1/metrics" --> prom["Prometheus<br/>scrape a cada 15 s"]
-    prom --> graf["Grafana<br/>Buffet API Overview"]
+    prom --> graf["Grafana<br/>EventosPro API Overview"]
     api -- "AuditService" --> audit[("audit_logs")]
     audit --> hist["Histórico da<br/>Central do evento"]
 ```
@@ -49,7 +49,7 @@ Exportadas no formato Prometheus em `GET /api/v1/metrics` pela biblioteca `prom-
 | `http_request_duration_seconds` | Histogram | `method`, `route`, `status_code` | Latência por rota (p95, p99) |
 | Métricas padrão do Node.js | diversas | | Memória, CPU, event loop, garbage collector |
 
-O label `route` usa o padrão da rota (`/api/v1/events/:id`), não a URL concreta, para não explodir a cardinalidade.
+O label `route` usa o padrão da rota (`/api/v1/events/:id`), não a URL concreta, para não explodir a cardinalidade. Requisições que não casam com nenhuma rota (404, 401 ou 403 de middlewares de router, 429 do rate limit) recebem o valor fixo `unmatched`, para que URLs varridas por bots não criem uma série nova no Prometheus a cada acesso.
 
 ## Prometheus e Grafana
 
@@ -57,7 +57,7 @@ Configurados em [`observability/`](https://github.com/eduardaramalho/buffet-mana
 
 - **Prometheus** coleta `backend:3000/api/v1/metrics` a cada 15 s pela rede interna. Em produção, a rota de métricas é bloqueada na borda pelo Caddy e não fica acessível pela internet.
 - **Grafana** fica em `http://localhost:3001` localmente e em [`/grafana`](https://eventospro.canadacentral.cloudapp.azure.com/grafana) em produção, com senha forte vinda dos secrets do repositório.
-- O Grafana já sobe com o datasource do Prometheus e o dashboard **Buffet API Overview** provisionados:
+- O Grafana já sobe com o datasource do Prometheus e o dashboard **EventosPro API Overview** provisionados, na pasta *EventosPro*, com atualização automática a cada 30 s. Os painéis desconsideram as próprias coletas do Prometheus (`route!="/api/v1/metrics"`), para que as coletas do próprio Prometheus não apareçam como tráfego da aplicação:
 
 | Painel | Pergunta que responde |
 |---|---|
@@ -68,9 +68,9 @@ Configurados em [`observability/`](https://github.com/eduardaramalho/buffet-mana
 
 ## Auditoria de negócio
 
-Complementa os logs técnicos com o significado de cada operação. Toda ação relevante grava em `audit_logs` o ator, a ação, a entidade e as alterações. Exemplos de ações: `EVENT_CREATED`, `EVENT_STATUS_CHANGED`, `TEAM_ASSIGNED_TO_EVENT`, `TEAM_AUTO_ASSIGNED`, `TASK_GENERATED`, `TASK_STATUS_CHANGED`, `CLIENT_UPDATED`, `REPORT_EXPORTED`.
+Complementa os logs técnicos com o significado de cada operação. Toda ação relevante grava em `audit_logs` o ator, a ação, a entidade e as alterações. Exemplos de ações: `EVENT_CREATED`, `EVENT_STATUS_CHANGED`, `EVENT_RESTORED`, `TEAM_ASSIGNED_TO_EVENT`, `TEAM_AUTO_ASSIGNED`, `TASK_GENERATED`, `TASK_STATUS_CHANGED`, `TASK_COMMENTED`, `CLIENT_UPDATED`, `REPORT_EXPORTED`.
 
-Na interface, a auditoria aparece no **histórico da Central do evento** (20 registros mais recentes). Ações de senha (`USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`) são auditadas sem nunca gravar a senha.
+Na interface, a auditoria aparece no **histórico da Central do evento** (20 registros mais recentes), com uma mensagem de negócio em português, o autor e a data; o código interno da ação e o campo `changes` não saem da API. Ações de senha (`USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`) são auditadas sem nunca gravar a senha.
 
 ## Continuidade e backup
 

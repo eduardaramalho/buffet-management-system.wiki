@@ -20,19 +20,19 @@ flowchart TB
 |---|---|---|---|
 | Unitário (backend) | Jest, ts-jest | `apps/backend/src/**/*.spec.ts` | Services com repositórios falsos, motor de regras, validação de CPF/CNPJ, métricas de relatório, exportadores CSV/PDF |
 | Integração HTTP | Jest, Supertest | `apps/backend/src/**/*.spec.ts` | Rotas Express com middlewares reais: autenticação, permissões por rota, rate limit, CORS, mapeamento de erros |
-| Unitário (frontend) | Vitest, Testing Library, jsdom | `apps/frontend/src/**/*.test.tsx` | Componentes, páginas, hooks (`usePolling` com fake timers), interceptor do Axios |
+| Unitário (frontend) | Vitest, Testing Library, jsdom | `apps/frontend/src/**/*.test.ts(x)` | Componentes, páginas, hooks (`usePolling` com fake timers, `useInitialLoad`, `useFormValidation`), schemas de validação, máscaras, regras do quadro de tarefas, interceptor do Axios e contrato dos endpoints |
 | E2E | Playwright (Chromium) | `apps/e2e/tests` | Jornada completa do evento em navegador real contra backend e MySQL dedicados |
 
 Os testes de backend não usam o banco de desenvolvimento: dependem de fakes e mocks injetados pelo construtor, o que os torna rápidos e determinísticos.
 
 ## Resultados
 
-Medição feita em 03/11/2026 sobre o commit `8a1286e` da `main`.
+Medição feita em 27/11/2026 sobre o commit `bbf473f` da `main` (a mesma da tabela do README).
 
 | Suíte | Testes | Linhas | Statements | Branches | Funções |
 |---|---|---|---|---|---|
-| Backend | 665 testes em 74 suítes | **98,51%** | 97,30% | 92,65% | 94,99% |
-| Frontend | 361 testes em 44 arquivos | **95,23%** | 89,14% | 84,41% | 86,69% |
+| Backend | 758 testes em 82 suítes | **98,68%** | 97,61% | 93,50% | 95,57% |
+| Frontend | 564 testes em 60 arquivos | **97,13%** | 92,63% | 90,35% | 89,40% |
 | E2E | 23 passos encadeados | não se aplica | | | |
 
 | Exigência | Mínimo do Portfólio | Threshold do CI | Situação |
@@ -72,10 +72,12 @@ A suíte [`jornada-evento.spec.ts`](https://github.com/eduardaramalho/buffet-man
 17. Relatórios gerenciais e exportações
 18. Redefinição de senha: o administrador gera uma senha temporária
 19. Troca obrigatória: a gestora entra com a senha temporária e define uma nova
-20. Controle de acesso: o gestor vê apenas o que seu papel permite (inclui a recusa de troca de senha pela edição de usuário)
+20. Controle de acesso: o gestor opera o sistema, sem gerir papéis nem a própria conta (inclui a recusa de troca de senha pela edição de usuário) ([ADR 0018](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0018-gestor-com-acesso-completo-e-admin-protegido.md))
 21. Sessão: recarregar a página mantém o login na mesma tela, com o refresh token em cookie httpOnly (ADR 0020)
-22. Sessão: o botão Sair continua acessível em tela baixa e no celular, e o F5 depois de sair continua no login
+22. Sessão: o botão Sair continua acessível em tela baixa e no celular, e o F5 depois de sair não restaura a sessão
 23. Colaborador acompanha eventos e move o status das tarefas, sem editar nada
+
+Ao longo da jornada, as tarefas são movidas pelos botões *Mover para* do detalhe (a alternativa acessível ao arraste), o detalhe de uma tarefa Pendente não oferece Concluída, um comentário é registrado na execução e outro pelo colaborador e o dashboard mostra o card de tarefas atrasadas.
 
 Qualquer erro de JavaScript não tratado na página faz o passo falhar, mesmo que a API tenha respondido corretamente. O relatório HTML com *trace* das falhas é publicado como artefato do CI.
 
@@ -84,17 +86,17 @@ Qualquer erro de JavaScript não tratado na página faz o passo falhar, mesmo qu
 | Ferramenta | Configuração | Uso |
 |---|---|---|
 | **SonarCloud** | [`sonar-project.properties`](https://github.com/eduardaramalho/buffet-management-system/blob/main/sonar-project.properties), job `sonar` do CI | Bugs, code smells, vulnerabilidades, *security hotspots* e duplicação de `apps/backend/src` e `apps/frontend/src`, com a cobertura LCOV dos dois apps importada. O job aguarda o Quality Gate e falha se ele reprovar |
-| **TypeScript** | `tsconfig.json` de cada app (`strict` no backend; `noUnusedLocals` e `noUnusedParameters` no frontend) | Build falha com erro de tipos no CI |
-| **ESLint** | `apps/frontend/eslint.config.js` | Regras de React Hooks e TypeScript no frontend (`npm run lint`) |
+| **TypeScript** | `tsconfig.json` de cada app (`strict` no backend; `noUnusedLocals` e `noUnusedParameters` no frontend) | O job `backend` roda `npm run typecheck`, que confere também os testes, antes da suíte; o job `e2e` confere os tipos da suíte Playwright; os builds falham com erro de tipos |
+| **ESLint** | `apps/frontend/eslint.config.js` | Regras de React Hooks e TypeScript no frontend. O job `frontend` roda `npm run lint` com `--max-warnings 0`: qualquer erro ou aviso reprova o pipeline |
 
-Painel do projeto: [sonarcloud.io/project/overview?id=eduardaramalho_buffet-management-system](https://sonarcloud.io/project/overview?id=eduardaramalho_buffet-management-system) (visível quando o projeto do SonarCloud estiver público).
+Painel público do projeto: [sonarcloud.io/project/overview?id=eduardaramalho_buffet-management-system](https://sonarcloud.io/project/overview?id=eduardaramalho_buffet-management-system). Os badges de Quality Gate e cobertura ficam no README.
 
 ## Revisão de código e versionamento
 
 - Desenvolvimento em módulos incrementais, um por vez, conforme o cronograma da RFC.
 - Commits no padrão **Conventional Commits** (`feat(tasks): ...`, `fix(teams): ...`, `test(e2e): ...`, `docs: ...`), com escopo do módulo.
-- Funcionalidades integradas à `main` por **Pull Requests** com o pipeline completo verde ([PRs do repositório](https://github.com/eduardaramalho/buffet-management-system/pulls?q=is%3Apr)).
-- Revisão por pares (Pull Requests e testes cruzados) no squad da disciplina PAC Extensionista VIII: _incluir aqui os links dos PRs e issues de revisão_.
+- Funcionalidades integradas à `main` só por **Pull Requests** ([PRs do repositório](https://github.com/eduardaramalho/buffet-management-system/pulls?q=is%3Apr)). A `main` é protegida por um ruleset versionado em [`.github/rulesets/main.json`](https://github.com/eduardaramalho/buffet-management-system/blob/main/.github/rulesets/main.json): sem push direto, sem force push e sem exclusão da branch, e todo merge exige os checks `backend`, `frontend`, `e2e` e `sonar` aprovados, com a branch atualizada.
+- As tarefas do projeto são acompanhadas no Jira (espaço EventosPro, chave KAN), e cada branch e commit cita a tarefa correspondente.
 - Cada decisão de arquitetura relevante é registrada em ADR antes ou junto da implementação ([Decisões Técnicas](Decisoes-Tecnicas)).
 
 ## Como rodar

@@ -47,7 +47,7 @@ O sistema implementa três fluxos de negócio completos, do início ao fim (exig
 
 1. **Planejamento de um evento:** cadastrar cliente, criar evento com serviços do catálogo (ou replicar um evento anterior), alocar equipes (com detecção de conflito de agenda) e confirmar o evento.
 2. **Automação operacional:** cadastrar regras condicionais, confirmar o evento, gerar tarefas, alocar equipes e atribuir cada tarefa à equipe responsável automaticamente, tratar alertas de falta de equipe e ajustar o planejamento manualmente.
-3. **Execução e análise:** acompanhar tarefas no quadro e na Central do evento, atualizar status, concluir o evento e analisar dashboard e relatórios (com exportação CSV/PDF).
+3. **Execução e análise:** acompanhar tarefas no quadro e na Central do evento (inclusive pelo colaborador), mover o status arrastando os cards, registrar comentários, concluir o evento e analisar dashboard e relatórios (com exportação CSV/PDF).
 
 Os três fluxos estão cobertos de ponta a ponta pelo teste E2E [`jornada-evento.spec.ts`](https://github.com/eduardaramalho/buffet-management-system/blob/main/apps/e2e/tests/jornada-evento.spec.ts).
 
@@ -55,12 +55,13 @@ Os três fluxos estão cobertos de ponta a ponta pelo teste E2E [`jornada-evento
 
 | Camada | Tecnologias |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, React Router 7, Axios |
+| Frontend | React 19, TypeScript, Vite, React Router 7, Axios, Zod (formulários), @dnd-kit (quadro de tarefas) |
 | Backend | Node.js 24, Express 5, TypeScript, Zod 4, Pino |
 | Banco de dados | MySQL 8, Prisma 7 (ORM e migrations) |
 | Testes | Jest + Supertest (backend), Vitest + Testing Library (frontend), Playwright (E2E) |
-| Qualidade | GitHub Actions, SonarCloud |
+| Qualidade | GitHub Actions (com a `main` protegida por ruleset), SonarCloud, ESLint |
 | Infraestrutura | Docker, Docker Compose, Caddy (HTTPS), Microsoft Azure (VM Linux ARM), GitHub Container Registry |
+| Gestão do projeto | Jira (espaço EventosPro, chave KAN) |
 | Observabilidade | Pino (logs JSON), Prometheus, Grafana |
 
 ## Navegue pela Wiki

@@ -55,27 +55,37 @@ Para parar mantendo os dados: `docker compose down`. Para apagar também os volu
 
 ## Opção 2: modo de desenvolvimento
 
+Backend e frontend rodam na máquina, com recarga automática; só o MySQL fica em contêiner. Os comandos funcionam no PowerShell e no Bash.
+
 ### 1. Banco de dados
 
-Use um MySQL local ou suba apenas o contêiner do banco:
+Suba só o MySQL, publicado em `127.0.0.1:3307` pelo `docker-compose.dev.yml`. A porta 3307 evita conflito com um MySQL instalado na máquina, que costuma ocupar a 3306; para trocar, defina `MYSQL_DEV_PORT`. O contêiner usa as credenciais do `.env` da raiz, então crie esse arquivo antes:
 
 ```bash
-docker compose up -d mysql
+cp .env.example .env
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mysql
 ```
 
-Neste caso, publique a porta 3306 do serviço `mysql` no `docker-compose.yml` (ou use um MySQL instalado na máquina).
+Também é possível usar um MySQL 8 instalado na máquina.
 
 ### 2. Backend (`apps/backend`)
+
+Copie o `.env` e ajuste `DATABASE_URL` com o usuário e a senha do `.env` da raiz, por exemplo `mysql://buffet:<MYSQL_PASSWORD>@localhost:3307/buffet_management`. Troque também `JWT_ACCESS_SECRET`.
 
 ```bash
 cd apps/backend
 npm ci
-cp .env.example .env          # ajuste DATABASE_URL e JWT_ACCESS_SECRET
-npx prisma generate
-npx prisma migrate dev        # aplica as migrations no banco de desenvolvimento
+cp .env.example .env
+npx prisma migrate deploy     # aplica as migrations
 npm run db:seed               # permissões, papéis, serviço "Outro" e usuário administrador
 npm run dev                   # http://localhost:3000, com recarga automática
 ```
+
+Use `migrate deploy` para aplicar as migrations, não `migrate dev`: o `migrate dev` cria um *shadow database*, e o usuário da aplicação (`MYSQL_USER`) não tem permissão para criar bancos (erro P3014). Para criar uma migration nova, veja [Modelo de Dados](Modelo-de-Dados#migrations). O client do Prisma já vem versionado em `src/generated` (com fim de linha LF fixado no `.gitattributes`); rode `npx prisma generate` só depois de alterar o `schema.prisma`.
+
+Neste modo, o seed lê o `apps/backend/.env`: o admin `admin@buffet.local` recebe a senha de `ADMIN_INITIAL_PASSWORD` desse arquivo (`Admin123!` no exemplo), e não a do `.env` da raiz.
+
+Se o stack completo do Compose estiver no ar, pare-o antes (`docker compose stop`), porque ele ocupa a porta 3000.
 
 ### 3. Frontend (`apps/frontend`)
 
@@ -85,7 +95,7 @@ npm ci
 npm run dev                   # http://localhost:5173
 ```
 
-Em desenvolvimento o Vite encaminha `/api` para `http://localhost:3000`, então não é preciso configurar `VITE_API_URL`.
+Em desenvolvimento o Vite encaminha `/api` para `http://localhost:3000`, então não é preciso configurar `VITE_API_URL`. No console do navegador, um `400` em `/api/v1/auth/refresh-token` antes do login é esperado: é a tentativa de restaurar a sessão sem cookie.
 
 ### 4. Primeiro acesso
 
@@ -111,6 +121,7 @@ O seed cria o usuário `admin@buffet.local` com a senha de `ADMIN_INITIAL_PASSWO
 | `VITE_API_URL` | URL da API vista pelo navegador (embutida no build) | `http://localhost:3000` |
 | `PROMETHEUS_PORT`, `GRAFANA_PORT` | Portas de observabilidade | `9090`, `3001` |
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Login do Grafana | |
+| `MYSQL_DEV_PORT` | Porta do host em que o `docker-compose.dev.yml` publica o MySQL (modo de desenvolvimento) | `3307` |
 
 ### Backend (`apps/backend/.env`)
 
@@ -138,21 +149,23 @@ O seed cria o usuário `admin@buffet.local` com a senha de `ADMIN_INITIAL_PASSWO
 ## Testes
 
 ```bash
-# backend: unitários e integração HTTP, com cobertura
+# backend: unitários e integração HTTP, com cobertura, e checagem de tipos (também no CI)
 cd apps/backend && npm run test:coverage
+cd apps/backend && npm run typecheck
 
-# frontend: componentes e páginas, com cobertura
+# frontend: componentes e páginas, com cobertura, e ESLint sem erros nem avisos (também no CI)
 cd apps/frontend && npm run test:coverage
+cd apps/frontend && npm run lint
 
 # E2E: jornada completa no navegador (precisa de MySQL)
 cd apps/e2e
-cp .env.e2e.example .env.e2e    # o nome do banco precisa conter "e2e"
+cp .env.e2e.example .env.e2e    # ajuste E2E_DATABASE_URL; o nome do banco precisa conter "e2e"
 npm ci
 npm run install:browsers
 npm test
 ```
 
-O banco `E2E_DATABASE_URL` é **apagado e recriado** a cada execução. Nunca aponte para o banco de desenvolvimento.
+O banco `E2E_DATABASE_URL` é **apagado e recriado** a cada execução. Nunca aponte para o banco de desenvolvimento. O usuário precisa criar e apagar bancos, como o root do contêiner do modo de desenvolvimento, por exemplo `mysql://root:<MYSQL_ROOT_PASSWORD>@localhost:3307/buffet_management_e2e`.
 
 ## Problemas comuns
 
@@ -161,5 +174,8 @@ O banco `E2E_DATABASE_URL` é **apagado e recriado** a cada execução. Nunca ap
 | Backend encerra com "DATABASE_URL não configurada" | `.env` ausente | Copie o `.env.example` |
 | Requisições do navegador recebem 403 "Origin não permitida" | A origem do frontend não está em `CORS_ORIGIN` | Inclua a URL exata (protocolo e porta) |
 | Login retorna 429 | Limite de 5 tentativas em 15 minutos | Aguarde ou reinicie o backend em desenvolvimento |
+| `prisma migrate dev` falha com P3014 | O usuário da aplicação não pode criar o *shadow database* | Use `npx prisma migrate deploy` para aplicar; para criar migrations, use o root |
+| MySQL do Compose não sobe na 3307 | Porta ocupada | Defina outra em `MYSQL_DEV_PORT` e ajuste a `DATABASE_URL` |
+| Backend não conecta ao banco no modo de desenvolvimento | `DATABASE_URL` com a porta 3306 do exemplo ou senha diferente da do `.env` da raiz | Use a porta 3307 e o `MYSQL_USER`/`MYSQL_PASSWORD` do `.env` da raiz |
 | Telas vazias para um usuário novo | O papel dele não tem as permissões necessárias | Ajuste em *Papéis e permissões* |
 | Sessão perdida ao recarregar a página | O navegador descartou o cookie `eventospro_rt`: `COOKIE_SECURE=true` em HTTP local, ou a origem do frontend fora de `CORS_ORIGIN` | Use `COOKIE_SECURE=false` em HTTP local e inclua a URL exata do frontend em `CORS_ORIGIN` |

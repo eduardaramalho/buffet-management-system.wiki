@@ -6,7 +6,7 @@ O EventosPro está em produção em **https://eventospro.canadacentral.cloudapp.
 
 | Ambiente | Onde roda | Banco | Como é atualizado |
 |---|---|---|---|
-| Desenvolvimento | Máquina da desenvolvedora (`npm run dev`) | MySQL local | Manual, com recarga automática |
+| Desenvolvimento | Máquina da desenvolvedora (`npm run dev`) | MySQL do Compose publicado em `127.0.0.1:3307` (`docker-compose.dev.yml`) ou MySQL instalado na máquina | Manual, com recarga automática |
 | Local completo | Docker Compose na máquina (`docker-compose.yml`) | Contêiner `mysql` com volume | `docker compose up --build` |
 | CI | GitHub Actions (`ubuntu-latest`) | Sem banco nos testes unitários; MySQL de serviço no job E2E | A cada push e pull request |
 | **Produção** | VM Azure `vm-eventospro-prod` (`deploy/docker-compose.prod.yml`) | MySQL 8.4 em contêiner, volume persistente e backup diário | Automaticamente, a cada push na `main` que passa por todos os checks |
@@ -56,9 +56,9 @@ A arquitetura dos contêineres está no diagrama de produção em [Arquitetura](
 ```mermaid
 flowchart LR
     push["push / PR<br/>em main"] --> be & fe
-    be["<b>backend</b><br/>testes + cobertura<br/>(85% nas 4 métricas) → build"]
-    fe["<b>frontend</b><br/>testes + cobertura<br/>(80% nas 4 métricas) → build"]
-    be & fe --> e2e["<b>e2e</b><br/>MySQL de serviço →<br/>jornada Playwright"]
+    be["<b>backend</b><br/>typecheck → testes + cobertura<br/>(85% nas 4 métricas) → build"]
+    fe["<b>frontend</b><br/>lint sem avisos → testes + cobertura<br/>(80% nas 4 métricas) → build"]
+    be & fe --> e2e["<b>e2e</b><br/>MySQL de serviço → typecheck →<br/>jornada Playwright"]
     be & fe --> sonar["<b>sonar</b><br/>SonarCloud, aguarda<br/>o Quality Gate"]
     e2e & sonar --> deploy["<b>deploy</b><br/>somente push na main"]
     deploy --> img["build e push das<br/>imagens ARM no GHCR"]
@@ -68,13 +68,17 @@ flowchart LR
 
 | Job | O que garante | Falha quando |
 |---|---|---|
-| `backend` | Testes unitários e de integração, thresholds de cobertura e compilação | Teste quebrado, cobertura abaixo de 85% em linhas, branches, funções ou statements, erro de compilação |
-| `frontend` | Testes de componentes, thresholds de cobertura e build de produção | Teste quebrado, cobertura abaixo de 80% em qualquer das quatro métricas, erro de tipos ou de build |
-| `e2e` | A jornada completa funciona em navegador real contra backend e banco reais | Qualquer passo da jornada ou erro de JavaScript na página |
+| `backend` | Tipos do código e dos testes, testes unitários e de integração, thresholds de cobertura e compilação | Erro de tipos, teste quebrado, cobertura abaixo de 85% em linhas, branches, funções ou statements, erro de compilação |
+| `frontend` | Lint, testes de componentes, thresholds de cobertura e build de produção | Erro ou aviso do ESLint, teste quebrado, cobertura abaixo de 80% em qualquer das quatro métricas, erro de tipos ou de build |
+| `e2e` | A jornada completa funciona em navegador real contra backend e banco reais | Erro de tipos na suíte, qualquer passo da jornada ou erro de JavaScript na página |
 | `sonar` | Análise estática com a cobertura dos dois apps | Quality Gate reprovado (`sonar.qualitygate.wait=true`) |
 | `deploy` | A versão testada chega à produção e responde | Configuração ausente, deploy não concluído na VM ou smoke test com falha |
 
 Cada job de teste publica a tabela de cobertura no resumo da execução. Artefatos: `backend-coverage`, `frontend-coverage` e `playwright-report`.
+
+### Proteção da `main`
+
+A `main` é protegida por um ruleset versionado em [`.github/rulesets/main.json`](https://github.com/eduardaramalho/buffet-management-system/blob/main/.github/rulesets/main.json): não aceita push direto, force push nem exclusão, e todo merge passa por Pull Request com os checks `backend`, `frontend`, `e2e` e `sonar` aprovados e a branch atualizada com a `main`. Assim, um check vermelho bloqueia o merge, e não só o deploy.
 
 ### Sequência do deploy
 
@@ -154,4 +158,3 @@ Comandos na VM são executados pelo portal da Azure (**VM → Run command → Ru
 - **Sem staging:** não há endereço público para testar uma versão antes da produção; a validação equivalente é feita pelo E2E do CI ([ADR 0021](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0021-ambientes-desenvolvimento-e-producao-sem-staging.md)).
 - **Endereço:** o rótulo DNS da Azure não é um domínio próprio; um domínio pode ser apontado depois sem mudar a arquitetura.
 - **Infraestrutura como código:** a infraestrutura é reproduzível pelo script `azure-provision.sh` (Azure CLI); Terraform fica como evolução.
-- **Proteção de branch:** enquanto o repositório for privado no plano gratuito, a `main` não tem ruleset; um check vermelho não bloqueia o merge, apenas o deploy ([ADR 0007](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0007-politica-de-qualidade-e-cobertura.md)).
