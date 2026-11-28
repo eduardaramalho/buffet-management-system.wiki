@@ -11,6 +11,7 @@ Projeto de Portfólio (TCC) do curso de Engenharia de Software da Universidade C
 | **Proposta (RFC)** | [portfolio_buffet](https://github.com/eduardaramalho/portfolio_buffet) |
 | **Aplicação em produção** | [eventospro.canadacentral.cloudapp.azure.com](https://eventospro.canadacentral.cloudapp.azure.com) |
 | **Repositório** | [buffet-management-system](https://github.com/eduardaramalho/buffet-management-system) |
+| **Release** | [v1.0.0](https://github.com/eduardaramalho/buffet-management-system/releases/tag/v1.0.0)
 
 ## O problema
 
