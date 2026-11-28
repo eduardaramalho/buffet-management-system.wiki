@@ -10,24 +10,26 @@ Quem usa o sistema e com o que ele se relaciona.
 
 ```mermaid
 flowchart TB
-    admin["👤 Administrador<br/><i>Configura usuários, papéis,<br/>regras e consulta relatórios</i>"]
-    gestor["👤 Gestor<br/><i>Cadastra eventos, equipes e<br/>acompanha a execução</i>"]
+    admin["👤 Administrador<br/><i>Dono do buffet: tudo o que o gestor faz<br/>e a gestão de papéis e permissões</i>"]
+    gestor["👤 Gestor<br/><i>Cadastra clientes, eventos, equipes e regras,<br/>acompanha a execução e os relatórios</i>"]
+    colab["👤 Colaborador<br/><i>Consulta eventos e tarefas,<br/>move o status e comenta</i>"]
     sistema["<b>EventosPro</b><br/><i>Gestão de serviços e planejamento<br/>operacional de eventos de buffet</i>"]
     monitor["Prometheus + Grafana<br/><i>Monitoramento da API</i>"]
 
     admin -- "usa pelo navegador (HTTPS)" --> sistema
     gestor -- "usa pelo navegador (HTTPS)" --> sistema
+    colab -- "usa pelo navegador ou celular (HTTPS)" --> sistema
     monitor -- "coleta métricas" --> sistema
 
     classDef person fill:#102650,color:#fff,stroke:#091a3a
     classDef system fill:#0d56bd,color:#fff,stroke:#173d82
     classDef external fill:#f5efe3,color:#14213d,stroke:#dce2eb
-    class admin,gestor person
+    class admin,gestor,colab person
     class sistema system
     class monitor external
 ```
 
-Os colaboradores das equipes (cozinha, salão, bar) não acessam o sistema: eles são registros operacionais gerenciados pelo gestor.
+Os membros das equipes cadastrados como `Colaborador` (cozinheiros, garçons, bartenders) são registros operacionais e não fazem login. Quem precisa acompanhar as tarefas pelo sistema recebe um usuário com o papel `colaborador` ([ADR 0002](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0002-decisoes-equipes-e-alocacao.md) e [ADR 0013](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0013-perfil-colaborador-e-pagina-inicial-por-permissao.md)).
 
 ## Nível 2: Contêineres
 
@@ -93,7 +95,7 @@ flowchart TB
         api["<b>backend</b><br/>Node.js 24 + Express 5 + TypeScript<br/><i>API REST /api/v1, regras de negócio,<br/>motor de regras, JWT/RBAC</i>"]
         db[("<b>mysql</b><br/>MySQL 8<br/><i>volume persistente mysql_data</i>")]
         prom["<b>prometheus</b><br/>Prometheus 3.8<br/><i>coleta /api/v1/metrics a cada 15 s</i>"]
-        graf["<b>grafana</b><br/>Grafana 12<br/><i>dashboard Buffet API Overview</i>"]
+        graf["<b>grafana</b><br/>Grafana 12<br/><i>dashboard EventosPro API Overview</i>"]
     end
 
     browser -- "HTTPS: carrega a SPA" --> web
@@ -158,13 +160,13 @@ flowchart TB
 
 | Módulo | Responsabilidade | Principais componentes |
 |---|---|---|
-| `auth` | Login, refresh e logout, redefinição administrativa e troca obrigatória de senha, usuários, papéis, permissões, auditoria | `AuthService`, `UserService`, `UserPasswordService`, `RoleService`, `AuditService`, `AuditHistoryService`, middlewares `authenticate` e `authorize` |
+| `auth` | Login, refresh e logout (cookie httpOnly), redefinição administrativa e troca obrigatória de senha, usuários (com as travas da conta protegida e da própria conta), papéis, permissões, auditoria e histórico do evento | `AuthService`, `UserService`, `UserPasswordService`, `RoleService`, `AuditService`, `AuditHistoryService`, middlewares `authenticate` e `authorize` |
 | `clients` | Clientes PF/PJ e validação de CPF/CNPJ | `ClientService`, `document.ts` |
 | `events` | Eventos, ciclo de vida, restauração, replicação e catálogo de serviços | `EventManagementService`, `EventReplicationService`, `ServiceCatalogService`, `replicationSchedule.ts` (deslocamento de prazos, função pura) |
 | `teams` | Equipes, membros, colaboradores e alocação em eventos | `TeamService`, `CollaboratorService`, `EventTeamService` |
 | `rules` | Cadastro de regras e avaliação (Parte 1 do motor) | `RuleEngineService`, `ruleMatcher` (função pura) |
-| `tasks` | Tarefas e execução do motor (Parte 2) | `TaskService`, `RuleEngineExecutionService`, `RuleApplicationQueryService` |
-| `dashboard` | Indicadores agregados do painel do gestor | `DashboardService` |
+| `tasks` | Tarefas, matriz de status, comentários e execução do motor (Parte 2) | `TaskService`, `task.statusTransitions.ts` (função pura), `TaskCommentService`, `RuleEngineExecutionService`, `RuleApplicationQueryService` |
+| `dashboard` | Indicadores agregados do painel do gestor, inclusive tarefas atrasadas | `DashboardService` |
 | `reports` | Relatórios e exportação CSV/PDF | `ReportService`, `report.metrics.ts`, `CsvReportExporter`, `PdfReportExporter` |
 | `shared` | Configuração, logger, Prisma, transações, métricas, tratamento de erros, seed | `env.ts`, `trustProxy.ts`, `logger.ts`, `PrismaTransactionRunner`, `metrics.ts`, `errorHandler.ts` (tabela erro de domínio → status HTTP), `seed/DatabaseSeeder.ts` |
 
@@ -215,20 +217,27 @@ sequenceDiagram
 
 ```
 apps/frontend/src
-├── api/          # um módulo por recurso + httpClient (Axios com renovação automática do token)
-├── components/   # componentes reutilizáveis (Button, Table, Badge, formulários, relatórios)
-├── contexts/     # AuthContext: usuário logado e hasPermission()
-├── hooks/        # usePolling, useReport, useOptions
+├── api/          # um módulo por recurso + httpClient (Axios com renovação automática do token) e tokenStore
+├── components/   # componentes reutilizáveis: layout, tabelas, badges, diálogos e formulários de domínio
+│   ├── form/     # FormModal e campos reutilizáveis (Field, TextField, MaskedField, Switch...) (ADR 0016)
+│   ├── tasks/    # quadro de tarefas: coluna, card, detalhe com comentários e menu de filtros (ADR 0017)
+│   └── reports/  # painéis e exportação dos relatórios
+├── contexts/     # AuthContext (usuário logado e hasPermission()) e ToastContext (avisos de sucesso e erro)
+├── hooks/        # usePolling, useInitialLoad, useFormValidation, useModalDialog, usePageTitle, useSidebarCollapsed, useReport, useOptions
 ├── pages/        # uma página por rota
 ├── routes/       # AppRoutes e ProtectedRoute (checagem de permissão por rota)
 ├── types/        # tipos compartilhados com o contrato da API
-└── utils/        # formatação, rótulos, período de relatório, download
+├── utils/        # formatação, rótulos, máscaras, regras do quadro e dos prazos, período de relatório, download
+└── validation/   # schemas Zod dos formulários, espelhando os do backend
 ```
 
 - **Autenticação:** o access token fica apenas em memória (`tokenStore`), sem `localStorage`, e o refresh token em cookie httpOnly gravado pelo backend, fora do alcance do JavaScript ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)). Ao abrir ou recarregar a página, o `AuthProvider` renova a sessão pelo cookie e o `AppRoutes` mostra "Carregando sessão..." até a resposta. O interceptor do Axios renova a sessão quando recebe 401 e repete a requisição original; `refreshSession` garante um único refresh em andamento, porque o backend gira o token a cada renovação.
 - **Autorização na interface:** `ProtectedRoute` e `hasPermission` escondem menus, botões e rotas sem a permissão. Ao acessar uma rota não permitida, o usuário vai para a primeira tela do menu que o papel pode abrir (`getHomePath`); sem nenhuma, vê a página "Sem acesso". Com troca de senha pendente, toda rota leva a `/change-password`. A autorização real continua no backend.
 - **Erros de renderização:** `RouteErrorBoundary` contém falhas de uma página sem derrubar o layout e o menu.
-- **Atualização automática:** `usePolling` atualiza quadro de tarefas, dashboard e Central do evento a cada 30 s ([ADR 0004](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0004-polling-para-atualizacao-automatica.md)).
+- **Primeira carga das telas:** `useInitialLoad` e `LoadBoundary` só mostram os dados quando a resposta chega, com indicador de carregamento depois de 300 ms e botão *Tentar de novo* em caso de erro, para a tela nunca exibir zeros antes da resposta ([ADR 0019](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0019-estado-de-carregamento-das-telas.md)).
+- **Atualização automática:** `usePolling` atualiza quadro de tarefas, dashboard e Central do evento a cada 30 s, depois da primeira carga ([ADR 0004](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0004-polling-para-atualizacao-automatica.md)).
+- **Formulários:** todos abrem no `FormModal`, com validação Zod espelhando a da API, máscaras e erro junto do campo ([ADR 0016](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0016-padrao-de-formularios-em-modal.md)).
+- **Quadro de tarefas:** arrastar e soltar com `@dnd-kit/core` e atualização otimista; a matriz de transições do frontend só espelha a do backend ([ADR 0017](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0017-quadro-de-tarefas-arraste-e-comentarios.md)).
 
 ## Estrutura do repositório
 
@@ -242,6 +251,8 @@ buffet-management-system/
 ├── docs/adr/         # Architecture Decision Records
 ├── observability/    # configuração do Prometheus e provisionamento do Grafana
 ├── .github/workflows # pipeline de CI/CD
-├── docker-compose.yml
+├── .github/rulesets  # ruleset de proteção da main
+├── docker-compose.yml       # stack local completo
+├── docker-compose.dev.yml   # publica só o MySQL para o modo de desenvolvimento
 └── sonar-project.properties
 ```

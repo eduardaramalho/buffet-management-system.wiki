@@ -35,6 +35,8 @@ erDiagram
     teams |o--o{ tasks : executa
     rules |o--o{ tasks : origina
     tasks |o--o{ tasks : copiada_de
+    tasks ||--o{ task_comments : recebe
+    users ||--o{ task_comments : escreve
 
     clients {
         char36 id PK
@@ -54,7 +56,7 @@ erDiagram
         enum service_type
         int guests_count
         enum status
-        char36 client_id FK
+        char36 client_id FK "obrigatório"
         char36 source_event_id FK "evento de origem (replicação)"
         char36 created_by_id FK
         datetime deleted_at
@@ -128,6 +130,7 @@ erDiagram
         char36 id PK
         char36 event_id FK
         varchar title
+        text description
         datetime due_date
         datetime completed_at
         enum status
@@ -135,6 +138,14 @@ erDiagram
         datetime assigned_at
         char36 source_rule_id FK
         char36 source_task_id FK "tarefa de origem (replicação)"
+        datetime deleted_at
+    }
+    task_comments {
+        char36 id PK
+        char36 task_id FK
+        char36 author_id FK
+        text body
+        datetime created_at
         datetime deleted_at
     }
     users {
@@ -178,7 +189,7 @@ erDiagram
 | Eventos | `events`, `services`, `event_services` | Serviços em catálogo N:N, com rótulo livre para o item "Outro". `source_event_id` guarda a linhagem da replicação. |
 | Equipes | `teams`, `collaborators`, `team_members`, `event_teams` | Colaborador não é usuário. `event_teams` guarda quem alocou e quando. |
 | Motor de regras | `rules`, `rule_resource_requirements`, `rule_task_templates`, `rule_applications` | `rule_applications` é a tabela de controle de idempotência. |
-| Operação | `tasks` | Origem `REGRA` (`source_rule_id` preenchido) ou `MANUAL`. `source_task_id` indica a tarefa manual copiada na replicação. |
+| Operação | `tasks`, `task_comments` | Origem `REGRA` (`source_rule_id` preenchido) ou `MANUAL`. `source_task_id` indica a tarefa manual copiada na replicação. Comentários ligados à tarefa e ao autor, só com inclusão nesta versão. |
 | Auditoria | `audit_logs` | Histórico de execução de todos os módulos. |
 
 ## Enumerações
@@ -204,8 +215,9 @@ erDiagram
 | **`rule_applications` com chave única** `(event_id, rule_id)` | Garante no banco a idempotência do motor ([ADR 0003](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0003-task-de-alerta-e-idempotencia-do-motor-de-regras.md)). |
 | **`tasks.assigned_team_id` e `source_rule_id` anuláveis** | Tarefas de alerta não têm equipe; tarefas manuais não têm regra de origem. |
 | **`tasks.assigned_at` e `completed_at`** | Alimentam os indicadores de tempo de atribuição e pontualidade dos relatórios. |
-| **`events.client_id` anulável no banco** | Migração em duas etapas (*expand/contract*): obrigatório na aplicação para novos eventos, anulável apenas para eventos legados ([ADR 0005](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0005-cadastro-de-clientes.md)). |
-| **`ON DELETE RESTRICT`** em referências a usuários, clientes, equipes e regras | Impede que uma exclusão física acidental apague o histórico dependente. |
+| **`events.client_id` obrigatório (`NOT NULL`)** | Migração em duas etapas (*expand/contract*): a coluna nasceu anulável em `add_clients`, para os eventos legados, e virou `NOT NULL` em `require_event_client`, depois que todo evento passou a ter cliente ([ADR 0005](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0005-cadastro-de-clientes.md)). |
+| **Comentários em tabela própria** (`task_comments`), com `deleted_at` já criado | Um comentário tem autor e data próprios e uma tarefa tem vários. A coluna de soft delete segue o padrão do projeto para quando a exclusão de comentários existir. `ON DELETE CASCADE` a partir da tarefa e `RESTRICT` a partir do autor ([ADR 0017](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0017-quadro-de-tarefas-arraste-e-comentarios.md)). |
+| **`ON DELETE RESTRICT`** nas referências de histórico (criador e autor, cliente do evento, equipe alocada, regra aplicada, serviço contratado) | Impede que uma exclusão física acidental apague o histórico dependente. As exceções são deliberadas: `tasks.assigned_team_id` e `tasks.source_rule_id` usam `SET NULL`, e as tabelas filhas (serviços e equipes do evento, tarefas, requisitos e modelos da regra, comentários) usam `CASCADE` a partir do registro pai. Como tudo usa soft delete, esses comportamentos só valem para uma exclusão física. |
 | **Autorrelacionamentos `source_event_id` e `source_task_id`** (anuláveis, `RESTRICT`) | Linhagem da replicação consultável nos dois sentidos: de onde veio a réplica e quais eventos foram criados a partir de um evento ([ADR 0008](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0008-replicacao-de-eventos.md)). |
 | **`rule_task_templates.specialty` anulável** | Liga o modelo de tarefa à equipe responsável; nulo mantém a tarefa como lembrete geral, sem equipe ([ADR 0010](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0010-atribuicao-automatica-de-tarefas.md)). |
 | **Nome de serviço único só entre ativos**, validado na aplicação | Um índice único impediria recriar o nome de um serviço excluído logicamente ([ADR 0009](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0009-gestao-do-catalogo-de-servicos.md)). |
@@ -228,5 +240,9 @@ As migrations ficam em `apps/backend/prisma/migrations` e são aplicadas em orde
 | `20261023180000_add_event_replication` | Linhagem de replicação em eventos e tarefas |
 | `20261025180000_add_task_template_specialty` | Especialidade responsável no modelo de tarefa |
 | `20261028120000_admin_password_reset` | Senha temporária e troca obrigatória em `users`; remove `password_reset_tokens` |
+| `20261103210000_require_event_client` | Torna `events.client_id` obrigatório (etapa *contract* do ADR 0005) |
+| `20261108200000_add_task_comments` | Comentários de tarefa (`task_comments`) |
 
-Em desenvolvimento, use `npx prisma migrate dev` para criar novas migrations. Em produção, o contêiner do backend executa `npx prisma migrate deploy` antes de iniciar (`docker-entrypoint.sh`).
+Para **aplicar** as migrations em desenvolvimento, use `npx prisma migrate deploy`. Para **criar** uma migration nova depois de alterar o `schema.prisma`, use `npx prisma migrate dev --name <nome>` com um usuário que possa criar o *shadow database* (por exemplo, o root do MySQL do modo de desenvolvimento); com o usuário da aplicação (`MYSQL_USER`) o comando falha com P3014. Em produção, o contêiner do backend executa `npx prisma migrate deploy` antes de iniciar (`docker-entrypoint.sh`).
+
+A migration `require_event_client` exige que nenhum evento, inclusive os excluídos, tenha `client_id` nulo; o próprio arquivo traz a consulta de conferência.

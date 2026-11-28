@@ -19,6 +19,12 @@ As decisões com impacto em comportamento, schema ou arquitetura são registrada
 | [0011](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0011-hospedagem-e-deploy.md) | Hospedagem em produção e deploy contínuo | Aceito | VM ARM na Azure com Docker Compose e Caddy; imagens no GHCR; deploy pelo GitHub Actions com OIDC e `run-command`, sem SSH |
 | [0012](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0012-recuperacao-de-senha-por-redefinicao-administrativa.md) | Recuperação de senha por redefinição administrativa | Aceito | Fluxo por e-mail removido; administrador gera senha temporária de 24 h; troca obrigatória bloqueada no backend pela claim do token; edição de usuário não muda senha |
 | [0013](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0013-perfil-colaborador-e-pagina-inicial-por-permissao.md) | Perfil colaborador e página inicial por permissão | Aceito | Colaborador consulta eventos e tarefas e só muda status; seed como fonte da verdade das permissões; usuário abre na primeira tela permitida |
+| [0014](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0014-ciclo-de-vida-das-tarefas.md) | Ciclo de vida das tarefas | Aceito | Matriz de transições no domínio: a tarefa passa por Em andamento antes de Concluída, Em andamento pode voltar para Pendente, terminais sem saída; em evento encerrado só cancelar; mesmo status responde 400 |
+| [0015](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0015-interpretacao-de-requisitos-da-rfc.md) | Interpretação de requisitos da RFC | Aceito | "Recursos" são equipes por especialidade; a sequência das tarefas vem do prazo; glossário entre tipo de evento e serviço contratado; tipos e especialidades como enums |
+| [0016](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0016-padrao-de-formularios-em-modal.md) | Padrão de formulários em modal centralizado | Aceito | `FormModal` único, campos reutilizáveis, validação Zod espelhando a API, máscaras, erro junto do campo e aviso de sucesso |
+| [0017](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0017-quadro-de-tarefas-arraste-e-comentarios.md) | Quadro de tarefas com arraste, detalhe e comentários | Aceito | `@dnd-kit/core` com atualização otimista, alternativa acessível por botões, detalhe em modal e comentários em `task_comments` com a permissão `tasks:comment` |
+| [0018](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0018-gestor-com-acesso-completo-e-admin-protegido.md) | Gestor com acesso completo e admin como conta protegida | Aceito | Gestor derivado do admin sem a gestão de papéis e abrindo no Dashboard; papel protegido fora do cadastro; própria conta travada; 404 para usuário inexistente |
+| [0019](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0019-estado-de-carregamento-das-telas.md) | Estado de carregamento ao abrir as telas | Aceito | `useInitialLoad` e `LoadBoundary`: a tela não mostra zeros antes da resposta, indicador só depois de 300 ms e *Tentar de novo* no erro |
 | [0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md) | Refresh token em cookie httpOnly e sessão mantida ao recarregar | Aceito | Refresh token sai do corpo e vai em cookie `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`; access token segue em memória; o frontend restaura a sessão no carregamento com um único refresh em andamento |
 | [0021](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0021-ambientes-desenvolvimento-e-producao-sem-staging.md) | Ambientes de desenvolvimento e produção, sem staging | Aceito | Dois ambientes isolados; estabilidade da produção garantida pelos checks obrigatórios, E2E e imagens imutáveis no GHCR; staging previsto quando houver cliente real ou migrations destrutivas |
 
@@ -72,7 +78,7 @@ Decisões tomadas na concepção do projeto e aplicadas em todos os módulos.
 
 ### Validação com Zod e erros padronizados
 
-**Decisão:** schemas Zod nos controllers como DTOs de entrada; erros de formato sempre retornam 422, erros de regra de negócio retornam 400, 404 ou 409, tudo traduzido no `errorHandler` central.
+**Decisão:** schemas Zod nos controllers como DTOs de entrada; erros de formato sempre retornam 422, erros de regra de negócio retornam 400, 404 ou 409, tudo traduzido no `errorHandler` central. No frontend, cada formulário tem um schema Zod com os mesmos limites, só para antecipar o erro ao usuário ([ADR 0016](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0016-padrao-de-formularios-em-modal.md)).
 
 **Por quê:** separa "o payload está malformado" de "a operação viola uma regra", o que facilita o tratamento no frontend e nos testes.
 
@@ -86,7 +92,7 @@ Decisões tomadas na concepção do projeto e aplicadas em todos os módulos.
 
 **Decisão:** componentes próprios (`Button`, `Table`, `Badge`, `BarChart` etc.) e CSS com tokens, sem Material UI, Tailwind ou bibliotecas de gráficos.
 
-**Por quê:** identidade visual própria, bundle menor e autoria clara da interface, atendendo à orientação do Portfólio de evitar templates prontos sem personalização.
+**Por quê:** identidade visual própria, bundle menor e autoria clara da interface, atendendo à orientação do Portfólio de evitar templates prontos sem personalização. A única biblioteca de interação é o `@dnd-kit/core`, usada só para o arrastar e soltar do quadro de tarefas, sem componentes visuais prontos ([ADR 0017](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0017-quadro-de-tarefas-arraste-e-comentarios.md)).
 
 ### Logs estruturados com Pino
 

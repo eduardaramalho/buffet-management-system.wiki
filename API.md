@@ -32,9 +32,9 @@ Todas as respostas de erro têm o formato `{ "message": "..." }`. Erros de valid
 
 | Status | Significado |
 |---|---|
-| `400` | Violação de regra de negócio, credenciais inválidas ou senha temporária vencida (código `TEMP_PASSWORD_EXPIRED`) |
+| `400` | Violação de regra de negócio (por exemplo, transição de status inválida de evento ou de tarefa), credenciais inválidas, refresh sem cookie válido ou senha temporária vencida (código `TEMP_PASSWORD_EXPIRED`) |
 | `401` | Token ausente, inválido ou expirado |
-| `403` | Permissão insuficiente, origem não permitida pelo CORS, operação sobre usuário protegido ou troca de senha pendente (código `PASSWORD_CHANGE_REQUIRED`) |
+| `403` | Permissão insuficiente, origem não permitida pelo CORS, operação sobre usuário ou papel protegido, papel protegido atribuído na criação de usuário, desativar, excluir ou redefinir a senha da própria conta, ou troca de senha pendente (código `PASSWORD_CHANGE_REQUIRED`) |
 | `404` | Recurso não encontrado ou excluído |
 | `409` | Conflito: agenda de equipe sobreposta, equipe indisponível na replicação (com a lista `conflicts`), documento de cliente duplicado, cliente com eventos em aberto, nome de serviço duplicado |
 | `422` | Payload ou parâmetros fora do formato (Zod) |
@@ -58,13 +58,13 @@ Todas as respostas de erro têm o formato `{ "message": "..." }`. Erros de valid
 | `POST` | `/auth/refresh-token` | cookie do refresh token | Renova a sessão e gira o cookie |
 | `POST` | `/auth/logout` | cookie do refresh token | Revoga o refresh token e apaga o cookie |
 | `POST` | `/auth/change-password` | autenticado, sem permissão específica (5 / hora) | Troca a própria senha (`currentPassword`, `newPassword`) e devolve um novo access token, com o refresh token novo no cookie |
-| `GET` | `/auth/me` | `users:read` | Usuário logado, papéis, permissões e `mustChangePassword` |
+| `GET` | `/auth/me` | autenticado, sem permissão específica (aceito com troca de senha pendente) | Usuário logado, papéis, permissões e `mustChangePassword` |
 
 ### Usuários e papéis
 
 | Método | Rota | Permissão |
 |---|---|---|
-| `GET` | `/users` | `users:list` |
+| `GET` | `/users?search=&role=&status=active\|inactive` | `users:list` |
 | `GET` | `/users/:id` | `users:read` |
 | `POST` | `/users` | `users:create` |
 | `PUT` | `/users/:id` (somente `name` e `email`; outros campos respondem 422) | `users:update` |
@@ -140,7 +140,7 @@ Todas as respostas de erro têm o formato `{ "message": "..." }`. Erros de valid
 
 | Método | Rota | Permissão | Descrição |
 |---|---|---|---|
-| `GET` | `/rules` | `rules:list` | Lista regras |
+| `GET` | `/rules?search=&isActive=` | `rules:list` | Lista regras |
 | `GET` | `/rules/:id` | `rules:read` | Detalha regra com requisitos e modelos |
 | `POST` | `/rules` | `rules:create` | Cria regra (até 20 modelos de tarefa, cada um com especialidade responsável opcional) |
 | `PUT` | `/rules/:id` | `rules:update` | Atualiza regra |
@@ -160,7 +160,9 @@ Todas as respostas de erro têm o formato `{ "message": "..." }`. Erros de valid
 | `POST` | `/tasks` | `tasks:create` |
 | `PUT` | `/tasks/:id` | `tasks:update` |
 | `DELETE` | `/tasks/:id` | `tasks:delete` |
-| `PATCH` | `/tasks/:id/status` | `tasks:update-status` |
+| `PATCH` | `/tasks/:id/status` (só transições válidas, [ADR 0014](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0014-ciclo-de-vida-das-tarefas.md)) | `tasks:update-status` |
+| `GET` | `/tasks/:id/comments` | `tasks:read` |
+| `POST` | `/tasks/:id/comments` (`{ "body" }`, de 1 a 2.000 caracteres) | `tasks:comment` |
 
 ### Dashboard
 
@@ -188,6 +190,9 @@ Todos exigem `from` e `to` (período máximo de 366 dias). Listagens aceitam `pa
 - **Serviços:** nome único entre ativos (409); o serviço "Outro" não pode ser excluído e o tipo de um serviço não muda (400); serviço inexistente ou excluído responde 404.
 - **Replicação:** `replication-preview` é somente leitura e devolve o rascunho com prazos recalculados, disponibilidade das equipes e avisos; `replicate` grava tudo em uma transação. Na tarefa copiada, `dueDate` omitido recalcula o prazo e `null` deixa sem prazo.
 - **Restauração:** `PATCH /events/:id/restore` devolve o evento como estava; responde 400 se o evento não estiver excluído.
+- **Usuários:** usuário inexistente responde 404 em todas as rotas de `/users/:id`. A conta com papel protegido não é editada, desativada, excluída nem tem a senha redefinida (403), e o papel protegido não é aceito em `POST /users` (403). A própria conta não pode ser desativada, excluída nem ter a senha redefinida por essas rotas; a própria senha muda por `POST /auth/change-password` ([ADR 0018](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0018-gestor-com-acesso-completo-e-admin-protegido.md)).
+- **Tarefas:** Pendente → Em andamento → Concluída, Em andamento pode voltar para Pendente e Concluída e Cancelada são terminais. Mudar para o mesmo status responde 400. Em evento encerrado, as tarefas abertas só podem ser canceladas. Comentários são aceitos em qualquer status e geram auditoria `TASK_COMMENTED`.
+- **Histórico do evento:** `GET /events/:eventId/history` devolve as 20 entradas mais recentes com uma mensagem de negócio em português (`message`), o autor e a data, sem o código interno da ação nem o campo `changes`.
 
 ## Exemplo rápido
 

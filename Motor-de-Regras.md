@@ -122,7 +122,7 @@ A especialidade só pode ser uma das exigidas pela própria regra, porque é a r
 
 A automação não engessa o planejamento (RFC, seção 3.1):
 
-- tarefas geradas podem ter descrição, prazo e equipe alterados, e podem ser canceladas ou excluídas;
+- tarefas geradas podem ter descrição, prazo e equipe alterados, e podem ser canceladas ou excluídas (o título não muda, porque identifica a tarefa no motor);
 - tarefas manuais podem ser criadas para particularidades que as regras não preveem (`sourceRuleId` nulo);
 - equipes podem ser alocadas ou desalocadas manualmente.
 
@@ -156,4 +156,5 @@ Os relatórios de tarefas separam a origem `REGRA` da origem `MANUAL`, o que per
 | `apps/backend/src/modules/rules/application/RuleEngineService.ts` | Cadastro, validação e avaliação de regras |
 | `apps/backend/src/modules/tasks/application/RuleEngineExecutionService.ts` | Execução (Parte 2) |
 | `apps/backend/src/modules/tasks/application/RuleEngineExecutionService.spec.ts` | Testes de idempotência, alertas, reprocessamento e atomicidade |
+| `apps/frontend/src/components/RuleForm.tsx` e `validation/ruleSchema.ts` | Formulário da regra em seções, com a mesma validação da API |
 | `apps/e2e/tests/jornada-evento.spec.ts` | Criação de regra e geração de tarefas no navegador |

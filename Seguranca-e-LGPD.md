@@ -7,7 +7,7 @@
 | Senhas | Hash **bcrypt** com custo 12. Mínimo de 8 caracteres. |
 | Token de acesso | **JWT** assinado com `JWT_ACCESS_SECRET`, validade padrão de 15 min (`JWT_ACCESS_TTL`). |
 | Refresh token | Valor opaco de 32 bytes aleatórios (`crypto.randomBytes`), guardado no banco apenas como hash **SHA-256**, validade padrão de 7 dias. **Rotacionado** a cada renovação e revogado no logout. Registra o IP de criação. Trafega só em cookie ([ADR 0020](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0020-refresh-token-em-cookie-httponly.md)), nunca no corpo das respostas. |
-| Recuperação de senha | Feita pelo administrador ([ADR 0012](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0012-recuperacao-de-senha-por-redefinicao-administrativa.md)): o sistema gera uma senha temporária de 12 caracteres (`crypto.randomInt`, sem caracteres ambíguos), exibida uma única vez, gravada só como hash e válida por 24 horas. Não há envio de e-mail nem token em log. |
+| Recuperação de senha | Feita por quem tem `users:reset-password`, o administrador ou o gestor ([ADR 0012](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0012-recuperacao-de-senha-por-redefinicao-administrativa.md)): o sistema gera uma senha temporária de 12 caracteres (`crypto.randomInt`, sem caracteres ambíguos), exibida uma única vez, gravada só como hash e válida por 24 horas. Não há envio de e-mail nem token em log. |
 | Troca obrigatória | O access token carrega a claim `mustChangePassword`; enquanto ela for verdadeira, o `authenticate` recusa qualquer rota (403 `PASSWORD_CHANGE_REQUIRED`), exceto `GET /auth/me` e `POST /auth/change-password`. Uma rota nova já nasce bloqueada. |
 | Revogação de sessões | Redefinir ou trocar a senha grava o hash e revoga todos os refresh tokens do usuário na mesma transação. |
 | Edição de usuário | Não altera a senha: o schema é estrito e só aceita `name` e `email` (422 para outros campos), impedindo que quem tem `users:update` assuma a conta de outra pessoa. |
@@ -28,28 +28,25 @@ flowchart LR
 
 - **Backend:** middleware `authenticate` valida o JWT; `authorize(permissão)` consulta as permissões efetivas do usuário e responde 403 quando falta a permissão.
 - **Frontend:** `ProtectedRoute` e `hasPermission` escondem menus e bloqueiam rotas, apenas como experiência de uso. A decisão final é sempre do backend.
-- **Entidades protegidas:** o papel `admin` (`is_protected`) não pode ser editado nem excluído, e usuários administradores não podem ser editados, inativados ou excluídos, com a regra aplicada no frontend e no backend.
+- **Entidades protegidas:** o papel `admin` (`is_protected`) não pode ser editado nem excluído, e usuários com esse papel não podem ser editados, inativados, excluídos nem ter a senha redefinida. O papel protegido também não é atribuído na criação de usuário, então ninguém vira admin pela tela. As travas ficam no `UserService` (valem para a API inteira) e a interface só as reflete.
+- **Própria conta:** ninguém desativa, exclui ou redefine a própria senha pela tela de usuários (403). A própria senha muda só pela troca, que exige a senha atual.
 
 ### Permissões por papel (seed)
 
 | Permissões | admin | gestor | colaborador |
 |---|:-:|:-:|:-:|
-| `users:read` | ✔ | ✔ | ✔ |
-| `users:list`, `users:update` | ✔ | ✔ | |
-| `users:create`, `users:delete`, `users:reset-password` | ✔ | | |
-| `roles:*` | ✔ | | |
-| `audit:read` | ✔ | ✔ | |
-| `clients:*` | ✔ | ✔ | |
-| `dashboard:view` | ✔ | | |
-| `events:list`, `events:read` | ✔ | | ✔ |
-| Demais `events:*` (inclui `events:replicate` e `events:restore`), `services:*` | ✔ | | |
-| `teams:*`, `collaborators:manage` | ✔ | | |
-| `rules:*` | ✔ | | |
-| `tasks:list`, `tasks:read`, `tasks:update-status` | ✔ | | ✔ |
-| `tasks:create`, `tasks:update`, `tasks:delete` | ✔ | | |
-| `reports:view` | ✔ | | |
+| `users:*` (inclui `users:reset-password`) | ✔ | ✔ | |
+| `roles:list`, `roles:read` | ✔ | ✔ | |
+| `roles:create`, `roles:update`, `roles:delete`, `roles:manage-permissions` | ✔ | | |
+| `audit:read`, `dashboard:view`, `reports:view` | ✔ | ✔ | |
+| `clients:*`, `services:*` | ✔ | ✔ | |
+| `events:list`, `events:read` | ✔ | ✔ | ✔ |
+| Demais `events:*` (inclui `events:replicate` e `events:restore`) | ✔ | ✔ | |
+| `teams:*`, `collaborators:manage`, `rules:*` | ✔ | ✔ | |
+| `tasks:list`, `tasks:read`, `tasks:update-status`, `tasks:comment` | ✔ | ✔ | ✔ |
+| `tasks:create`, `tasks:update`, `tasks:delete` | ✔ | ✔ | |
 
-O seed reaplica essa matriz a cada deploy e remove dos papéis as permissões que saíram dela ([ADR 0013](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0013-perfil-colaborador-e-pagina-inicial-por-permissao.md)). Papéis adicionais podem ser criados na tela *Papéis e permissões*.
+O gestor é derivado do admin no código (`adminPermissions` menos `ROLE_MANAGEMENT_PERMISSIONS`), para que uma permissão nova do admin chegue também ao gestor ([ADR 0018](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0018-gestor-com-acesso-completo-e-admin-protegido.md)). `GET /auth/me` não exige permissão, então o colaborador carrega o próprio perfil sem ler os outros usuários. O seed reaplica essa matriz a cada deploy e remove dos papéis as permissões que saíram dela ([ADR 0013](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0013-perfil-colaborador-e-pagina-inicial-por-permissao.md)). Papéis adicionais podem ser criados na tela *Papéis e permissões*.
 
 ## Proteção da API
 
@@ -75,7 +72,7 @@ O seed reaplica essa matriz a cada deploy e remove dos papéis as permissões qu
 
 | Risco | Mitigação |
 |---|---|
-| A01 Quebra de controle de acesso | RBAC por permissão em todas as rotas, entidades protegidas, testes de permissão por rota |
+| A01 Quebra de controle de acesso | RBAC por permissão em todas as rotas, entidades protegidas, papel protegido fora do cadastro, travas da própria conta, testes de permissão por rota |
 | A02 Falhas criptográficas | bcrypt, hash de tokens, JWT assinado, HTTPS com HSTS em produção |
 | A03 Injeção | Prisma parametrizado, Zod, proteção contra CSV injection |
 | A04 Design inseguro | Regras de negócio no backend, transições de estado validadas no domínio, ADRs |
@@ -92,8 +89,9 @@ O seed reaplica essa matriz a cada deploy e remove dos papéis as permissões qu
 | Usuários do sistema | Nome, e-mail, hash da senha, IP de criação da sessão | Autenticação, controle de acesso e auditoria |
 | Clientes do buffet | Nome, CPF ou CNPJ, e-mail, telefone, observações | Identificar o contratante do evento e permitir contato |
 | Colaboradores | Nome, telefone, cargo | Montagem de equipes e contato operacional |
+| Comentários de tarefa | Texto livre, autor e data | Registro de observações da execução |
 
-Não são tratados dados sensíveis (art. 5º, II), como saúde, origem racial ou biometria. Observações de evento (por exemplo, "menu sem lactose") devem ser registradas sem identificar pessoas.
+Não são tratados dados sensíveis (art. 5º, II), como saúde, origem racial ou biometria. Observações de evento e comentários de tarefa (por exemplo, "menu sem lactose") devem ser registrados sem identificar pessoas.
 
 ### Medidas adotadas
 
@@ -101,7 +99,7 @@ Não são tratados dados sensíveis (art. 5º, II), como saúde, origem racial o
 - **Segurança (art. 46):** autenticação, RBAC, hashes, validação de entrada, rate limiting e cabeçalhos de segurança descritos acima.
 - **Cópias de dados pessoais:** a replicação de eventos não duplica o cadastro do cliente, apenas reaproveita o vínculo; o evento de origem registra `EVENT_USED_AS_TEMPLATE`.
 - **Prevenção e rastreabilidade (art. 6º, VIII e X):** trilha de auditoria de todas as operações relevantes, incluindo cada exportação de relatório (`REPORT_EXPORTED`, com tipo, formato, filtros e quantidade de linhas).
-- **Controle de acesso aos dados:** relatórios e exportações restritos à permissão `reports:view`, concedida apenas ao `admin`.
+- **Controle de acesso aos dados:** relatórios e exportações restritos à permissão `reports:view`, concedida ao `admin` e ao `gestor`. O colaborador não acessa clientes, relatórios nem a auditoria.
 - **Não armazenamento em cache:** exportações respondem com `Cache-Control: no-store`.
 
 ### Pendências conhecidas
