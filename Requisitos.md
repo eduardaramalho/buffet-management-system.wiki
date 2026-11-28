@@ -10,11 +10,11 @@ O controle de acesso é baseado em **permissões** (RBAC), não em nomes de pape
 
 | Papel | Quem é | O que faz hoje (seed) |
 |---|---|---|
-| `admin` | Proprietário ou gestor responsável pelo buffet | Acesso total: usuários (incluindo redefinição de senha), papéis, clientes, eventos (incluindo replicação e restauração), serviços, equipes, colaboradores, regras, tarefas, dashboard e relatórios. É um papel protegido: não pode ser editado nem excluído, e usuários administradores não podem ser editados nem inativados pela interface |
-| `gestor` | Pessoa que organiza a operação | Usuários (listar, ver, editar), clientes e histórico de auditoria |
-| `colaborador` | Pessoa que executa as tarefas e tem acesso ao sistema | Consultar eventos, a Central do evento e o quadro de tarefas, e mover o status das tarefas. Não cria, edita nem exclui nada ([ADR 0013](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0013-perfil-colaborador-e-pagina-inicial-por-permissao.md)) |
+| `admin` | Proprietário do buffet, dono da conta principal | Acesso total, inclusive a gestão de papéis e permissões. A conta é protegida: ninguém a edita, desativa, exclui ou redefine a senha pela interface, e o papel `admin` não pode ser atribuído no cadastro de usuários ([ADR 0018](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0018-gestor-com-acesso-completo-e-admin-protegido.md)) |
+| `gestor` | Pessoa que organiza a operação | Tudo o que o admin faz, exceto criar, editar, excluir papéis e mudar as permissões deles: dashboard, relatórios, clientes, eventos (inclusive replicação e restauração), serviços, equipes, colaboradores, regras, tarefas, auditoria e usuários (inclusive redefinição de senha) ([ADR 0018](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0018-gestor-com-acesso-completo-e-admin-protegido.md)) |
+| `colaborador` | Pessoa que executa as tarefas e tem acesso ao sistema | Consultar eventos, a Central do evento e o quadro de tarefas, mover o status das tarefas e comentar nelas. Não cria, edita nem exclui nada ([ADR 0013](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0013-perfil-colaborador-e-pagina-inicial-por-permissao.md) e [ADR 0017](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0017-quadro-de-tarefas-arraste-e-comentarios.md)) |
 
-Depois do login, cada usuário abre na primeira tela do menu que o seu papel permite (por exemplo, o gestor em Clientes e o colaborador em Eventos). A matriz de permissões do seed é a fonte da verdade e é reaplicada a cada deploy.
+Depois do login, cada usuário abre na primeira tela do menu que o seu papel permite: o admin e o gestor no Dashboard, o colaborador em Eventos. A matriz de permissões do seed é a fonte da verdade e é reaplicada a cada deploy. Ninguém desativa, exclui nem redefine a senha da própria conta pela tela de usuários; a própria senha muda pela troca de senha, que exige a senha atual.
 
 Os membros das equipes (cozinheiros, garçons, bartenders) **não** são usuários do sistema. Eles são cadastrados como `Colaborador` e agrupados em equipes ([ADR 0002](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0002-decisoes-equipes-e-alocacao.md)).
 
@@ -25,8 +25,8 @@ Os membros das equipes (cozinheiros, garçons, bartenders) **não** são usuári
 | ID | Requisito | Situação |
 |---|---|---|
 | RF01 | O sistema deve permitir que o usuário se autentique com e-mail e senha, mantenha a sessão com renovação de token e encerre a sessão. | ✅ |
-| RF02 | O sistema deve permitir que o administrador redefina a senha de um usuário com uma senha temporária de validade limitada, obrigando o usuário a trocá-la no próximo login. | ✅ ([ADR 0012](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0012-recuperacao-de-senha-por-redefinicao-administrativa.md)) |
-| RF03 | O sistema deve permitir que o administrador cadastre, edite, ative, inative e exclua (logicamente) usuários. | ✅ |
+| RF02 | O sistema deve permitir que o administrador ou o gestor redefina a senha de um usuário com uma senha temporária de validade limitada, obrigando o usuário a trocá-la no próximo login. | ✅ ([ADR 0012](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0012-recuperacao-de-senha-por-redefinicao-administrativa.md)) |
+| RF03 | O sistema deve permitir que o administrador ou o gestor cadastre, edite, ative, inative e exclua (logicamente) usuários. | ✅ |
 | RF04 | O sistema deve permitir que o administrador crie papéis e atribua ou revogue permissões. | ✅ |
 
 ### Entrada de dados
@@ -57,16 +57,17 @@ Os membros das equipes (cozinheiros, garçons, bartenders) **não** são usuári
 | ID | Requisito | Situação |
 |---|---|---|
 | RF17 | O sistema deve permitir que o gestor crie, edite e exclua tarefas manualmente, complementando o que foi gerado pelo motor. | ✅ |
-| RF18 | O sistema deve permitir que o usuário atualize o status das tarefas (Pendente, Em andamento, Concluída, Cancelada). | ✅ |
-| RF19 | O sistema deve exibir as tarefas em um quadro com filtros e atualização automática. | ✅ (polling a cada 30 s) |
+| RF18 | O sistema deve permitir que o usuário atualize o status das tarefas (Pendente, Em andamento, Concluída, Cancelada), aceitando apenas transições válidas. | ✅ ([ADR 0014](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0014-ciclo-de-vida-das-tarefas.md)) |
+| RF19 | O sistema deve exibir as tarefas em um quadro com filtros e atualização automática. | ✅ Colunas por status com arrastar e soltar, detalhe em modal, filtros de equipe e evento, destaque das atrasadas e polling a cada 30 s ([ADR 0017](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0017-quadro-de-tarefas-arraste-e-comentarios.md)) |
 | RF20 | O sistema deve oferecer uma visão consolidada do evento (Central do evento) com cliente, serviços, equipes, tarefas, progresso, regras aplicadas e histórico. | ✅ |
 | RF21 | O sistema deve registrar o histórico de execução de cada evento (criação, alterações, mudanças de status, tarefas geradas, alocações). | ✅ |
+| RF27 | O sistema deve permitir que o usuário registre comentários em uma tarefa e consulte os comentários anteriores. | ✅ ([ADR 0017](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0017-quadro-de-tarefas-arraste-e-comentarios.md)) |
 
 ### Dashboard e relatórios
 
 | ID | Requisito | Situação |
 |---|---|---|
-| RF22 | O sistema deve exibir ao gestor um dashboard com indicadores do mês, próximos eventos e tarefas por status. | ✅ |
+| RF22 | O sistema deve exibir ao gestor um dashboard com indicadores do mês (eventos, tarefas pendentes, tarefas atrasadas, equipes ativas e conclusão no prazo), próximos eventos e tarefas por status. | ✅ |
 | RF23 | O sistema deve gerar relatórios de eventos realizados, tarefas executadas e desempenho das equipes, com filtros por período, status, tipo, cliente, equipe e origem. | ✅ |
 | RF24 | O sistema deve permitir exportar os relatórios em CSV e PDF. | ✅ |
 | RF25 | O sistema deve permitir reutilizar a configuração de um evento anterior como base para um novo evento, com revisão do que é copiado. | ✅ ([ADR 0008](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0008-replicacao-de-eventos.md)) |
@@ -96,7 +97,7 @@ Os membros das equipes (cozinheiros, garçons, bartenders) **não** são usuári
 |---|---|
 | RN01 | O status inicial de um evento é Planejamento. Transições permitidas: Planejamento → Confirmado ou Cancelado; Confirmado → Em andamento ou Cancelado; Em andamento → Concluído ou Cancelado. Concluído e Cancelado são terminais. |
 | RN02 | Cancelar um evento Confirmado ou Em andamento, ou alterar data ou local de um evento Confirmado, exige motivo. |
-| RN03 | Um evento aceita no máximo 5.000 convidados e, a partir do cadastro de clientes, precisa estar vinculado a um cliente ativo. |
+| RN03 | Um evento aceita no máximo 5.000 convidados e é sempre vinculado a um cliente ativo (`events.client_id` obrigatório no banco, [ADR 0005](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0005-cadastro-de-clientes.md)). |
 | RN04 | Eventos concluídos não podem ser excluídos. |
 | RN05 | O documento do cliente é validado pelos dígitos verificadores (CPF para PF, CNPJ para PJ) e é único entre todos os clientes, inclusive os excluídos. |
 | RN06 | Um cliente não pode ser excluído enquanto tiver eventos não concluídos e não cancelados. |
@@ -115,10 +116,13 @@ Os membros das equipes (cozinheiros, garçons, bartenders) **não** são usuári
 | RN22 | Na replicação, nome e data do novo evento são sempre informados de novo e a réplica nasce em Planejamento. Tarefas geradas por regra não são copiadas (o motor as gera na confirmação); tarefas manuais são copiadas como Pendentes, com prazo deslocado pela mesma distância até o evento. |
 | RN23 | Na replicação, equipes do evento de origem só são copiadas se estiverem disponíveis na nova data; qualquer indisponibilidade recusa a operação inteira (409) listando todas as equipes em conflito. |
 | RN24 | O nome de um serviço é único entre os serviços ativos, sem diferenciar maiúsculas, minúsculas e acentos. O serviço "Outro" é único, criado pelo seed e não pode ser excluído. O tipo de um serviço (padrão ou rótulo livre) não muda depois de criado. |
-| RN18 | Tarefas não podem ser criadas em eventos terminais. Tarefas Concluídas ou Canceladas não podem ser editadas, excluídas nem voltar a Pendente ou Em andamento. |
-| RN19 | Usuários administradores e o papel `admin` são protegidos contra edição, inativação, exclusão e redefinição de senha pela interface. |
-| RN25 | A senha temporária gerada pelo administrador vale 24 horas. Enquanto o usuário não a troca, o backend recusa qualquer rota protegida (403 `PASSWORD_CHANGE_REQUIRED`), exceto o perfil e a própria troca. Redefinir ou trocar a senha revoga todas as sessões do usuário. |
-| RN26 | A edição de um usuário não altera a senha: ela só muda pela redefinição do administrador ou pela troca feita pelo próprio usuário. |
+| RN18 | Tarefas não podem ser criadas em eventos terminais. Tarefas Concluídas ou Canceladas são terminais: não podem ser editadas, excluídas nem mudar de status. |
+| RN27 | Transições de status de tarefa: Pendente → Em andamento ou Cancelada; Em andamento → Pendente, Concluída ou Cancelada. A tarefa precisa ser iniciada antes de ser concluída. Mudar para o mesmo status é recusado (400). Em evento Concluído ou Cancelado, as tarefas abertas só podem ser canceladas ([ADR 0014](https://github.com/eduardaramalho/buffet-management-system/blob/main/docs/adr/0014-ciclo-de-vida-das-tarefas.md)). |
+| RN28 | Um comentário de tarefa tem de 1 a 2.000 caracteres e é aceito em qualquer status, inclusive em tarefas Concluídas e Canceladas. Comentários não são editados nem excluídos nesta versão. |
+| RN19 | Usuários com papel protegido (`admin`) e o próprio papel são protegidos contra edição, inativação, exclusão e redefinição de senha pela interface. O papel protegido não pode ser atribuído na criação de usuário (403). A proteção usa o atributo `is_protected`, nunca o nome do papel. |
+| RN29 | Pela tela de usuários, ninguém desativa, exclui nem redefine a senha da própria conta (403). Editar o próprio nome e e-mail continua permitido. |
+| RN25 | A senha temporária gerada pelo administrador ou pelo gestor vale 24 horas. Enquanto o usuário não a troca, o backend recusa qualquer rota protegida (403 `PASSWORD_CHANGE_REQUIRED`), exceto o perfil e a própria troca. Redefinir ou trocar a senha revoga todas as sessões do usuário. |
+| RN26 | A edição de um usuário não altera a senha: ela só muda pela redefinição feita por quem tem `users:reset-password` ou pela troca feita pelo próprio usuário. |
 | RN20 | Toda exportação de relatório é auditada com tipo, formato, filtros e número de linhas. |
 
 ## Fora do escopo
